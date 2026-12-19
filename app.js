@@ -1,6 +1,7 @@
 const DB_URL = "https://air-quality-monitoring-2be69-default-rtdb.firebaseio.com";
 
 const FIELDS = [
+  ["pm1", "PM1.0", "ug/m3"],
   ["pm25", "PM2.5", "ug/m3"],
   ["pm10", "PM10", "ug/m3"],
   ["temp", "Temperature", "C"],
