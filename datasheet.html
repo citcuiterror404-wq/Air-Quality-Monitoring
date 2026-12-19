@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Air Quality Datasheet</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 20px; }
+    .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+    a { color: #60a5fa; text-decoration: none; font-weight: bold; }
+    table { width: 100%; border-collapse: collapse; background: #1e293b; margin-top: 12px; }
+    th, td { border: 1px solid #334155; padding: 8px 10px; text-align: left; font-size: 14px; }
+    button { background: #2563eb; color: #fff; border: 0; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="top">
+    <h1>Datasheet (Monthly → Daily 24h)</h1>
+    <a href="index.html">← Back to Live</a>
+  </div>
+
+  <label>Month (YYYY-MM): <input id="monthInput" type="month" /></label>
+  <button onclick="loadMonth()">Load Month</button>
+
+  <h2 id="tableTitle">Monthly Summary</h2>
+  <div id="tableWrap">Loading...</div>
+
+  <script>
+    const DB_URL = "https://air-quality-monitoring-2be69-default-rtdb.firebaseio.com";
+    const monthInput = document.getElementById("monthInput");
+    const now = new Date();
+    monthInput.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+
+    async function loadMonth() {
+      const month = monthInput.value;
+      const res = await fetch(`${DB_URL}/logs.json`);
+      const logs = (await res.json()) || {};
+      const dates = Object.keys(logs).filter(d => d.startsWith(month)).sort();
+
+      document.getElementById("tableTitle").textContent = `Monthly Summary (${month})`;
+      if (!dates.length) {
+        document.getElementById("tableWrap").innerHTML = "<p>No logs found for this month yet.</p>";
+        return;
+      }
+
+      const rows = dates.map(date => {
+        const hours = Object.values(logs[date] || {});
+        const avgPm = hours.length ? (hours.reduce((s, x) => s + Number(x.pm25 || 0), 0) / hours.length).toFixed(1) : "--";
+        const avgMq = hours.length ? (hours.reduce((s, x) => s + Number(x.mq135 || 0), 0) / hours.length).toFixed(0) : "--";
+        return `<tr><td>${date}</td><td>${hours.length}</td><td>${avgPm}</td><td>${avgMq}</td><td><button onclick="loadDay('${date}')">View 24h</button></td></tr>`;
+      }).join("");
+
+      document.getElementById("tableWrap").innerHTML = `
+        <table><thead><tr><th>Date</th><th>Hours Logged</th><th>Avg PM2.5</th><th>Avg MQ-135</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>`;
+    }
+
+    async function loadDay(date) {
+      const res = await fetch(`${DB_URL}/logs/${date}.json`);
+      const dayObj = (await res.json()) || {};
+      document.getElementById("tableTitle").textContent = `Daily 24-Hour Sheet (${date})`;
+
+      const rows = Array.from({ length: 24 }, (_, h) => {
+        const key = String(h).padStart(2, "0");
+        const d = dayObj[key];
+        if (!d) return `<tr><td>${key}:00</td><td colspan="5">--</td></tr>`;
+        return `<tr><td>${key}:00</td><td>${d.pm25 ?? "--"}</td><td>${d.pm10 ?? "--"}</td><td>${d.temp ?? "--"}</td><td>${d.hum ?? "--"}</td><td>${d.mq135 ?? "--"}</td></tr>`;
+      }).join("");
+
+      document.getElementById("tableWrap").innerHTML = `
+        <button onclick="loadMonth()">← Back to Monthly</button>
+        <table><thead><tr><th>Hour</th><th>PM2.5</th><th>PM10</th><th>Temp</th><th>Hum</th><th>MQ-135</th></tr></thead><tbody>${rows}</tbody></table>`;
+    }
+
+    loadMonth();
+  </script>
+</body>
+</html>
