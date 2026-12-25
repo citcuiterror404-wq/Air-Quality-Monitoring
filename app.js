@@ -15,6 +15,8 @@ const FIELDS = [
   ["mq135", "MQ-135 (VOC/AQI)", "raw"]
 ];
 
+let latestData = null;
+
 function computeStatus(d) {
   if (Number(d.mq6_alert) === 1 || Number(d.pm25) >= 150 || Number(d.mq135) >= 2600) {
     return { label: "Danger", color: "#ef4444" };
@@ -37,6 +39,25 @@ function renderCards(data) {
   }).join("");
 }
 
+function renderDashboard(data, statusBox, statusText, lastSeen) {
+  if (!data) {
+    statusText.textContent = "No Data";
+    lastSeen.textContent = "Firebase /Live is currently null";
+    renderCards(null);
+    return;
+  }
+
+  const st = computeStatus(data);
+  statusBox.style.borderLeftColor = st.color;
+  statusText.textContent = st.label;
+  statusText.style.color = st.color;
+
+  const t = data.ts ? new Date(data.ts * 1000).toLocaleTimeString() : new Date().toLocaleTimeString();
+  const alertPart = data.alerts ? ` | Alerts: ${data.alerts}` : "";
+  lastSeen.textContent = `Last update: ${t}${alertPart}`;
+  renderCards(data);
+}
+
 function startLiveStream() {
   const statusBox = document.getElementById("statusBox");
   const statusText = document.getElementById("statusText");
@@ -45,22 +66,25 @@ function startLiveStream() {
 
   renderCards(null);
 
-  const es = new EventSource(`${DB_URL}/live.json`);
+  const es = new EventSource(`${DB_URL}/Live.json`);
+
   es.addEventListener("put", (event) => {
     const payload = JSON.parse(event.data);
-    const data = payload ? payload.data : null;
-    if (!data) {
-      statusText.textContent = "No Data";
-      lastSeen.textContent = "Firebase /live is currently null";
-      return;
+    if (!payload) return;
+    if (payload.path === "/") {
+      latestData = payload.data || null;
+    } else if (latestData && payload.path) {
+      const key = payload.path.replace(/^\/+/, "");
+      if (key) latestData[key] = payload.data;
     }
-    const st = computeStatus(data);
-    statusBox.style.borderLeftColor = st.color;
-    statusText.textContent = st.label;
-    statusText.style.color = st.color;
-    const t = data.ts ? new Date(data.ts * 1000).toLocaleTimeString() : new Date().toLocaleTimeString();
-    lastSeen.textContent = `Last update: ${t}`;
-    renderCards(data);
+    renderDashboard(latestData, statusBox, statusText, lastSeen);
+  });
+
+  es.addEventListener("patch", (event) => {
+    const payload = JSON.parse(event.data);
+    if (!payload || !payload.data) return;
+    latestData = Object.assign({}, latestData || {}, payload.data);
+    renderDashboard(latestData, statusBox, statusText, lastSeen);
   });
 
   es.onerror = () => {
